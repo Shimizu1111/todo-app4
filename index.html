@@ -108,6 +108,21 @@
     from { opacity: 0; transform: translateY(-4px); }
     to { opacity: 1; transform: translateY(0); }
   }
+  .handle {
+    cursor: grab;
+    color: var(--muted);
+    font-size: 1.1rem;
+    line-height: 1;
+    flex-shrink: 0;
+    user-select: none;
+    touch-action: none;
+  }
+  .handle:active { cursor: grabbing; }
+  .item.dragging { opacity: 0.4; }
+  .item.drag-over {
+    border-color: var(--accent);
+    border-style: dashed;
+  }
   .item input[type="checkbox"] {
     width: 20px;
     height: 20px;
@@ -190,6 +205,7 @@
 
   let todos = load();
   let filter = 'all';
+  let dragId = null;
 
   function load() {
     try {
@@ -223,6 +239,17 @@
     render();
   }
 
+  function reorder(fromId, toId) {
+    if (fromId === null || fromId === toId) return;
+    const fromIdx = todos.findIndex(t => t.id === fromId);
+    const toIdx = todos.findIndex(t => t.id === toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = todos.splice(fromIdx, 1);
+    todos.splice(toIdx, 0, moved);
+    save();
+    render();
+  }
+
   function clearDone() {
     todos = todos.filter(t => !t.done);
     save();
@@ -248,6 +275,13 @@
     visible.forEach(t => {
       const li = document.createElement('li');
       li.className = 'item' + (t.done ? ' done' : '');
+      li.draggable = true;
+      li.dataset.id = t.id;
+
+      const handle = document.createElement('span');
+      handle.className = 'handle';
+      handle.textContent = '⠿';
+      handle.title = 'ドラッグで並び替え';
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
@@ -264,7 +298,28 @@
       del.title = '削除';
       del.addEventListener('click', () => remove(t.id));
 
-      li.append(cb, span, del);
+      li.addEventListener('dragstart', () => {
+        dragId = t.id;
+        li.classList.add('dragging');
+      });
+      li.addEventListener('dragend', () => {
+        dragId = null;
+        li.classList.remove('dragging');
+        document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+      });
+      li.addEventListener('dragover', e => e.preventDefault());
+      li.addEventListener('dragenter', e => {
+        e.preventDefault();
+        if (dragId !== null && dragId !== t.id) li.classList.add('drag-over');
+      });
+      li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+      li.addEventListener('drop', e => {
+        e.preventDefault();
+        li.classList.remove('drag-over');
+        reorder(dragId, t.id);
+      });
+
+      li.append(handle, cb, span, del);
       list.appendChild(li);
     });
 
